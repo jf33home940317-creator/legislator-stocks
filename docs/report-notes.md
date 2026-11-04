@@ -261,6 +261,7 @@ python -m app.crawler review_declarations 輸出.csv 姓名1 姓名2 ...
 ```
 
 - **伺服器**：自架 Ubuntu（192.168.0.137），Docker 跑 API，port 8000
+- **對外公開**：Tailscale Funnel 反向通道 → `https://ubuntu-01.tailbb5366.ts.net`。伺服器主動連出去建立通道，不用在路由器開 port、不會暴露家裡 IP，自動 HTTPS（前端部署在 https 網站時，API 也必須是 https，否則瀏覽器會擋）。只開放 8000，Grafana／Prometheus 仍只在區網。CORS 設為允許所有來源（API 全唯讀、資料本來就公開）
 - **資料保存**：資料庫放在 volume（`./data:/data`），容器重建資料不會消失
 - **排程（cron，伺服器時區 UTC）**
 
@@ -295,7 +296,7 @@ python -m app.crawler review_declarations 輸出.csv 姓名1 姓名2 ...
 
 ## 11. Demo 建議腳本（約 3 分鐘）
 
-1. 打開 `http://192.168.0.137:8000/docs`，說明這是自動產生的 API 文件
+1. 打開 `https://ubuntu-01.tailbb5366.ts.net/docs`，說明這是自動產生的 API 文件
 2. 呼叫 `/api/v1/politicians`：持股市值排行
 3. 點進第 1 名 `/api/v1/politicians/{id}`：持股明細、每檔市值、申報日與股價日
 4. `/api/v1/stocks?sort=-holders`：最多立委持有台積電

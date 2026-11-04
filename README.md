@@ -6,12 +6,13 @@
 用「持股 × 最新收盤價」估算市值，並提供 JSON API。
 
 - 設計文件：[docs/specs/2026-09-30-backend-design.md](docs/specs/2026-09-30-backend-design.md)
-- 線上 API 文件（給前端組員）：http://192.168.0.137:8000/docs
+- 線上 API 文件（給前端組員）：https://ubuntu-01.tailbb5366.ts.net/docs
 - 資料來源：監察院公報（持股）、台灣證交所／櫃買中心（股價，每日更新）
 
 ## 給前端組員
 
-所有網址都以 `/api/v1` 開頭。
+API 網址：`https://ubuntu-01.tailbb5366.ts.net/api/v1`（公開、HTTPS，任何網路都連得到；CORS 允許所有來源）。
+所有網址都以 `/api/v1` 開頭，例如 `https://ubuntu-01.tailbb5366.ts.net/api/v1/politicians`。
 
 | 網址 | 用途 |
 |---|---|
@@ -93,6 +94,7 @@ docker compose exec -T api python -m app.backup
 - 排程設定在 `deploy/crontab`（週一～五台灣 17:00、18:30 抓股價，週二～六 08:00 補抓前一交易日，每天 03:00 備份），記錄檔在伺服器 `data/cron.log`；每筆股價紀錄會寫出「資料日期」，可看出是否抓到舊資料
 - 環境變數在伺服器的 `.env`（`ADMIN_API_KEY`、`CORS_ORIGINS`），不進 git
 - 資料庫檔案在 `data/app.db`（Docker volume，重建容器不會遺失）
+- 對外公開：用 Tailscale Funnel 把伺服器的 8000 port 開放成 `https://ubuntu-01.tailbb5366.ts.net`（不用開路由器 port，自動 HTTPS；Grafana 等其他服務不會被開放）。設定指令 `sudo tailscale funnel --bg 8000`，重開機會自動恢復；關閉 `sudo tailscale funnel --https=443 off`。**伺服器關機時外面就連不到**
 
 ## 資料來源與授權
 
