@@ -11,6 +11,8 @@
 
 ## 給前端組員
 
+📘 **完整串接說明、範例程式、待辦清單請看 [docs/frontend-guide.md](docs/frontend-guide.md)**
+
 API 網址：`https://ubuntu-01.tailbb5366.ts.net/api/v1`（公開、HTTPS，任何網路都連得到；CORS 允許所有來源）。
 所有網址都以 `/api/v1` 開頭，例如 `https://ubuntu-01.tailbb5366.ts.net/api/v1/politicians`。
 
