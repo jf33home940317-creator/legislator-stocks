@@ -15,4 +15,5 @@ data/*.db-*
 data/backups/
 data/*.log
 data/pdfs/
+data/pdfs_old/
 data/review/

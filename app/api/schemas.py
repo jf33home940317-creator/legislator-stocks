@@ -42,6 +42,25 @@ class PoliticianDetail(PoliticianSummary):
     holdings: list[HoldingOut]
 
 
+class ChangeOut(BaseModel):
+    stock_code: str
+    stock_name: str
+    owner: str
+    status: str                 # 新增、增加、減少、出清
+    previous_shares: int
+    current_shares: int
+    diff: int
+    note: str | None            # 需要提醒使用者的說明，例如合併換股
+
+
+class PoliticianChanges(BaseModel):
+    id: int
+    name: str
+    current_date: dt.date | None
+    previous_date: dt.date | None       # null = 沒有前一次申報可以比較
+    changes: list[ChangeOut]
+
+
 class PoliticianPage(BaseModel):
     items: list[PoliticianSummary]
     total: int

@@ -6,8 +6,9 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import SessionDep
 from app.api.errors import APIError
-from app.api.schemas import PoliticianDetail, PoliticianPage, to_float
+from app.api.schemas import PoliticianChanges, PoliticianDetail, PoliticianPage, to_float
 from app.models import Politician
+from app.services.changes import changes_between, latest_two_declarations
 from app.services.valuation import Portfolio, portfolios
 
 router = APIRouter(prefix="/politicians", tags=["politicians"])
@@ -76,4 +77,20 @@ def get_politician(politician_id: int, session: SessionDep):
              "market_value": to_float(h.market_value)}
             for h in pf.holdings
         ],
+    }
+
+
+@router.get("/{politician_id}/changes", response_model=PoliticianChanges)
+def get_changes(politician_id: int, session: SessionDep):
+    """最新兩次申報的持股變化。股數沒變的不列出。"""
+    politician = session.get(Politician, politician_id)
+    if politician is None:
+        raise APIError(404, "not_found", "找不到這位立委")
+
+    current, previous = latest_two_declarations(session, politician.id)
+    return {
+        "id": politician.id, "name": politician.name,
+        "current_date": current.declared_date if current else None,
+        "previous_date": previous.declared_date if previous else None,
+        "changes": changes_between(previous, current) if current and previous else [],
     }

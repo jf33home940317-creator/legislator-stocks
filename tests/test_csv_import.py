@@ -102,3 +102,10 @@ def test_missing_column_is_rejected(session, tmp_path):
     csv = write(tmp_path, "h.csv", "politician_id,stock_code\n1,2330\n")
     with pytest.raises(CsvImportError, match="缺少欄位"):
         import_holdings(session, csv)
+
+
+def test_import_declaration_without_stocks(session, politician_csv, stocks, tmp_path):
+    import_politicians(session, politician_csv)
+    csv = write(tmp_path, "h.csv", HOLDING_HEADER + "1,2024-11-01,https://example.com/a.pdf,NONE,,\n")
+    assert import_holdings(session, csv) == 0
+    assert session.scalars(select(Declaration)).one().holdings == []

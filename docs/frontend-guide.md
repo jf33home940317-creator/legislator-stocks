@@ -24,6 +24,7 @@
 | `GET /meta` | 資料更新日期、立委人數 | 頁尾「資料更新於…」 |
 | `GET /politicians` | 立委列表（預設依市值由高到低） | 首頁排行榜 |
 | `GET /politicians/{id}` | 單一立委 + 持股明細 | 立委個人頁 |
+| `GET /politicians/{id}/changes` | 最近兩次申報的持股變化 | 立委個人頁（選做） |
 | `GET /stocks` | 立委持有的股票（預設依持有人數） | 「立委最愛股票」頁 |
 | `GET /stocks/{code}` | 單一股票 + 哪些立委持有 | 個股頁 |
 
@@ -190,7 +191,41 @@
 
 `holders[].politician_id` 可以連到立委個人頁。
 
-### 2.6 錯誤格式
+### 2.6 `GET /politicians/{id}/changes`（選做）
+
+最近兩次申報的持股變化，例：`/politicians/110096/changes`。目前只有 **17 位**有前一次申報可以比較。
+
+```json
+{
+  "id": 110096,
+  "name": "鄭天財Sra Kacaw",
+  "current_date": "2025-11-01",
+  "previous_date": "2024-11-01",
+  "changes": [
+    {
+      "stock_code": "2887",
+      "stock_name": "台新新光金",
+      "owner": "配偶",
+      "status": "新增",
+      "previous_shares": 0,
+      "current_shares": 10080,
+      "diff": 10080,
+      "note": "可能來自 2025-07-24 新光金合併換股，不一定是買進"
+    }
+  ]
+}
+```
+
+| 欄位 | 說明 |
+|---|---|
+| `previous_date` | **`null` 代表沒有前一次資料**，請顯示「尚無前次申報可比較」，不要顯示「沒有變化」 |
+| `changes` | 依變動股數由多到少。有 `previous_date` 但這裡是 `[]`，才是真的沒有變化 |
+| `status` | `新增`、`增加`、`減少`、`出清` |
+| `note` | 多半是 `null`；有文字時請一起顯示 |
+
+> 畫面請照用這四個詞，**不要寫成「買進／賣出」**：配股、分割、合併換股、贈與也會讓股數改變。
+
+### 2.7 錯誤格式
 
 錯誤一律長這樣，用 HTTP 狀態碼判斷，`message` 可以直接顯示給使用者：
 

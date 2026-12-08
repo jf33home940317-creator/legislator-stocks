@@ -136,3 +136,40 @@ def test_review_one_strips_invisible_whitespace(session):
 
     with pytest.raises(StopHere):        # 有走到查詢 = 有找到立委
         review_one(FakeClient(), session, "王小明\r", {}, {}, delay=0)
+
+
+# ---------- 前一次申報（本機 PDF） ----------
+
+def test_gazette_source():
+    from pathlib import Path
+
+    from app.crawler.declarations.review import gazette_source
+    assert gazette_source(Path("data/A0266-00040.pdf")).endswith("#第266期P40")
+
+
+def test_find_declarant_handles_missing_rare_character():
+    from app.crawler.declarations.review import find_declarant
+    people = [Politician(id=1, name="陳秀寳"), Politician(id=2, name="陳瑩"), Politician(id=3, name="林大明"),
+              Politician(id=4, name="林大同")]
+    assert find_declarant(people, "陳瑩").id == 2
+    assert find_declarant(people, "陳秀").id == 1
+    assert find_declarant(people, "林大") is None      # 兩位都符合 → 不猜
+
+
+def test_old_review_only_keeps_people_with_newer_declaration(db, tmp_path, monkeypatch):
+    from app.crawler.declarations import review
+    from app.models import Declaration
+
+    (tmp_path / "A0266-00001.pdf").touch()
+    monkeypatch.setattr(review, "pdf_text", lambda path: review.STOCK_START)
+    monkeypatch.setattr(review, "pdf_tables", lambda path: [])
+    monkeypatch.setattr(review, "parse_header", lambda text: HEADER)
+    monkeypatch.setattr(review, "stated_stock_total", lambda text: None)
+    out = tmp_path / "out.csv"
+
+    assert review.build_old_review(db, tmp_path, out)[0] == 0      # 沒有更新的申報 → 略過
+    db.add(Declaration(politician_id=1, declared_date=dt.date(2026, 11, 1), source_url="x",
+                       parse_status="verified"))
+    db.flush()
+    assert review.build_old_review(db, tmp_path, out)[0] == 1
+    assert "NONE" in out.read_text(encoding="utf-8-sig")           # 本欄空白也要留紀錄

@@ -13,6 +13,11 @@ HOLDING_COLUMNS = ["politician_id", "declared_date", "source_url", "stock_code",
                    "owner", "shares"]
 
 
+# stock_code 寫這個代表「這份申報沒有股票」：只存申報本身，不存持股。
+# 比較前後兩次申報時，才分得出「上次沒有股票」和「沒有上次的資料」
+NO_STOCKS = "NONE"
+
+
 class CsvImportError(ValueError):
     """CSV 內容有問題（欄位缺少、格式錯、找不到對應資料）時丟出，整批不匯入。"""
 
@@ -98,6 +103,11 @@ def import_holdings(session: Session, path: Path) -> int:
             raise CsvImportError(
                 f"第 {line} 行：找不到 politician_id={politician_id}，請先匯入 politicians CSV")
         code = _required(row, "stock_code", line)
+        key = (politician_id, _date(row, "declared_date", line))
+        group = groups.setdefault(key, {"source_url": _required(row, "source_url", line),
+                                        "holdings": []})
+        if code == NO_STOCKS:
+            continue
         if code not in known_stocks:
             raise CsvImportError(
                 f"第 {line} 行：股票代號 {code} 不在資料庫，請先執行 python -m app.crawler prices")
@@ -107,10 +117,6 @@ def import_holdings(session: Session, path: Path) -> int:
         shares = _int(row, "shares", line)
         if shares <= 0:
             raise CsvImportError(f"第 {line} 行：shares 必須大於 0")
-
-        key = (politician_id, _date(row, "declared_date", line))
-        group = groups.setdefault(key, {"source_url": _required(row, "source_url", line),
-                                        "holdings": []})
         group["holdings"].append(Holding(stock_code=code, owner=owner, shares=shares))
 
     for (politician_id, declared_date), group in groups.items():

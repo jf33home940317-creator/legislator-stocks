@@ -16,11 +16,11 @@ from sqlalchemy.orm import Session
 
 from app.crawler.base import CrawlError
 from app.crawler.declarations import cy_pdf
-from app.crawler.declarations.csv_import import HOLDING_COLUMNS
+from app.crawler.declarations.csv_import import HOLDING_COLUMNS, NO_STOCKS
 from app.crawler.declarations.pdf_parse import (
-    Header, StockLine, owner_of, parse_header, parse_stock_tables, pdf_tables, pdf_text,
+    STOCK_START, Header, StockLine, owner_of, parse_header, parse_stock_tables, pdf_tables, pdf_text,
     stated_stock_total, totals_match)
-from app.models import Politician, Stock
+from app.models import Declaration, Politician, Stock
 
 PDF_DIR = Path("data/pdfs")
 ALIASES = Path("seed/stock_aliases.csv")
@@ -149,6 +149,69 @@ def review_one(client, session: Session, name: str, codes_by_name: dict[str, str
             row["problem"] = "；".join(filter(None, [row["problem"], name_note]))
     bad = sum(1 for r in rows if r["problem"])
     return rows, (f"{len(rows)} 檔" + (f"（{bad} 檔待處理）" if bad else "") if rows else "本欄空白")
+
+
+def gazette_source(path: Path) -> str:
+    """公報檔名 → 來源：'A0266-00040.pdf' → '…#第266期P40'"""
+    match = re.fullmatch(r"A0*(\d+)-0*(\d+)", path.stem)
+    if not match:
+        raise CrawlError(f"檔名 {path.name} 不是 A期數-頁碼 的格式")
+    return f"{cy_pdf.BASE}/layout/baselist#第{match.group(1)}期P{match.group(2)}"
+
+
+def find_declarant(politicians: Iterable[Politician], declarant: str) -> Politician | None:
+    """PDF 申報人 → 立委。罕見字會缺字（陳秀寳→陳秀），所以完全相同找不到時，
+    再找名字開頭相同的，而且只有一位符合才算。"""
+    names = [(chinese_name(p.name), p) for p in politicians]
+    exact = [p for name, p in names if name == declarant]
+    found = exact or [p for name, p in names if len(declarant) >= 2 and name.startswith(declarant)]
+    return found[0] if len(found) == 1 else None
+
+
+def build_old_review(session: Session, folder: Path, out: Path) -> tuple[int, str]:
+    """已經下載好的「前一次申報」PDF → 審核 CSV（不連網）。回傳（列數, 摘要）。
+
+    只處理資料庫裡已經有「更新的申報」的立委。否則舊持股會變成他最新的一份，市值就錯了。
+    """
+    paths = sorted(folder.glob("*.pdf"))
+    if not paths:
+        raise CrawlError(f"{folder} 裡沒有 PDF")
+    codes_by_name = name_index(session.execute(select(Stock.code, Stock.name)))
+    aliases = load_aliases()
+    politicians = session.scalars(select(Politician)).all()
+    rows: list[dict] = []
+    people: set[int] = set()
+    skipped = 0
+    for path in paths:
+        text = pdf_text(path)
+        if STOCK_START not in text:      # 變動申報表、只更正其他欄位的申報
+            skipped += 1
+            continue
+        header = parse_header(text)
+        politician = find_declarant(politicians, header.declarant)
+        newer = politician and session.scalars(select(Declaration).where(
+            Declaration.politician_id == politician.id,
+            Declaration.declared_date > header.declared_date)).first()
+        if not newer:
+            print(f"{path.name} {header.declarant}: 略過（資料庫沒有更新的申報可以比較）")
+            skipped += 1
+            continue
+        source = gazette_source(path)
+        stocks = parse_stock_tables(pdf_tables(path))
+        stated = stated_stock_total(text)
+        if not stocks and stated is not None:
+            raise CrawlError(f"{path.name} 表上有股票總額 {stated}，卻一列都沒抓到")
+        person = review_rows(politician.id, header, stocks, stated, source, codes_by_name, aliases)
+        if not person:
+            person = [{"politician_id": politician.id, "source_url": source,
+                       "declared_date": header.declared_date.isoformat(),
+                       "stock_code": NO_STOCKS, "holder": header.declarant, "raw": "本欄空白"}]
+        rows += person
+        people.add(politician.id)
+        bad = sum(1 for r in person if r.get("problem"))
+        print(f"{path.name} {politician.name}: {len(stocks)} 檔（{bad} 檔待處理）")
+    write_review_csv(rows, out)
+    return len(rows), f"{len(people)} 位，略過 {skipped} 份"
 
 
 def build_review(session: Session, names: list[str], out: Path, *, delay: float = 1.0) -> tuple[int, str]:
